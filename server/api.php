@@ -51,7 +51,16 @@ if(!is_file($libraryFile)){
 if(($_GET['resource']??'')==='exercises'){
  $lib=json_decode(file_get_contents($libraryFile),true);
  if(!is_array($lib)||!isset($lib['revision'],$lib['entries']))reply(500,['error'=>'Library invalid']);
- if($method==='GET')reply(200,$lib+['account'=>$account]);
+ if($method==='GET'){
+ $names=[];
+ foreach(['training.json','training-shara.json'] as $source){
+ if(!is_file($dir.'/'.$source))continue;
+ $record=json_decode(file_get_contents($dir.'/'.$source),true);
+ foreach(($record['data']['custom']??[]) as $plan)foreach($plan as $exercise)if(is_string($exercise[0]??null))$names[]=$exercise[0];
+ foreach(($record['data']['sessions']??[]) as $session)foreach(($session['plan']??[]) as $exercise)if(is_string($exercise[0]??null))$names[]=$exercise[0];
+ }
+ reply(200,$lib+['account'=>$account,'names'=>array_values(array_unique($names))]);
+ }
  if($account!=='upz')reply(403,['error'=>'Administrator only']);
  $raw=file_get_contents('php://input',false,null,0,300001);if(strlen($raw)>300000)reply(413,['error'=>'Image too large']);
  $body=json_decode($raw,true);$name=trim($body['name']??'');$entry=$body['entry']??null;
