@@ -12,7 +12,13 @@ $configPath=dirname(__DIR__,2).'/workout-private/config.php';
 if(!is_file($configPath))reply(503,['error'=>'Server not configured']);
 $config=require $configPath;
 $auth=$_SERVER['HTTP_AUTHORIZATION']??$_SERVER['REDIRECT_HTTP_AUTHORIZATION']??'';
-if(!preg_match('/^Bearer (.+)$/D',$auth,$m)||!hash_equals($config['token_hash'],hash('sha256',$m[1])))reply(401,['error'=>'Unauthorized']);
+$authorized=false;
+if(preg_match('/^Bearer (.+)$/D',$auth,$m))$authorized=isset($config['token_hash'])&&hash_equals($config['token_hash'],hash('sha256',$m[1]));
+if(preg_match('/^Basic (.+)$/D',$auth,$m)){
+ $pair=explode(':',base64_decode($m[1],true)?:'',2);
+ $authorized=count($pair)===2&&isset($config['username'],$config['password_hash'])&&hash_equals($config['username'],$pair[0])&&password_verify($pair[1],$config['password_hash']);
+}
+if(!$authorized){usleep(500000);reply(401,['error'=>'Unauthorized']);}
 $method=$_SERVER['REQUEST_METHOD'];
 if(!in_array($method,['GET','PUT'],true))reply(405,['error'=>'Method not allowed']);
 $dir=dirname($configPath);
@@ -27,6 +33,12 @@ if(strlen($raw)>5000000)reply(413,['error'=>'Backup too large']);
 $body=json_decode($raw,true);
 if(!is_array($body)||!isset($body['revision'],$body['data'])||!is_array($body['data'])||!isset($body['data']['sessions'],$body['data']['body'],$body['data']['unit']))reply(400,['error'=>'Invalid backup']);
 if($body['revision']!==$current['revision'])reply(409,['error'=>'Revision conflict']);
+if(is_file($file)){
+ $backup=$dir.'/backup-'.gmdate('Ymd-His').'-'.$current['revision'].'.json';
+ if(!copy($file,$backup))reply(500,['error'=>'Backup failed']);
+ chmod($backup,0600);
+ $files=glob($dir.'/backup-*.json');sort($files);while(count($files)>30)unlink(array_shift($files));
+}
 $next=['revision'=>$current['revision']+1,'data'=>$body['data']];
 $tmp=tempnam($dir,'save-');
 if(!$tmp||file_put_contents($tmp,json_encode($next,JSON_THROW_ON_ERROR))===false||!rename($tmp,$file))reply(500,['error'=>'Write failed']);
